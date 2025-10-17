@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Treasure Hunt</title>
+  <style>
+    :root {
+      --paper1: rgba(255,250,225,0.92);
+      --paper2: rgba(243,220,170,0.96);
+      --ink1: #0a5d4f;
+      --ink2: rgba(10,93,79,0.85);
+      --gold: #facc15;
+      --gold2: #eab308;
+      --brown: #7c4a10;
+      --mint: #34d399;
+      --mint2: #10b981;
+    }
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: ui-rounded, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+      background:
+        radial-gradient(ellipse at top left, var(--paper1), var(--paper2)),
+        url(./treasure-map.jpg) center / cover no-repeat;
+      /* If you didn't upload treasure-map.jpg yet, you'll just see the parchment tint. */
+      background-blend-mode: multiply;
+    }
+    .app {
+      min-height: 100svh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .wrap { width: 100%; max-width: 420px; }
+    .card {
+      border-radius: 24px;
+      padding: 16px;
+      background: rgba(255,249,230,0.95);
+      border: 2px solid #e7c472;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.12);
+    }
+    h1 { font-size: 28px; font-weight: 900; text-align: center; color: var(--ink1); line-height: 1.1; margin: 8px 0 0; }
+    h2 { font-size: 20px; font-weight: 900; color: #064e3b; margin: 4px 0 6px; }
+    p.center { margin-top: 10px; text-align: center; color: var(--ink2); }
+    .btn {
+      display: inline-block; border-radius: 16px; padding: 12px 18px; font-weight: 800;
+      background: var(--gold); color: #713f12; border: 1px solid var(--gold2);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2); cursor: pointer;
+    }
+    .topbar { display: flex; justify-content: space-between; color: var(--brown); font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+    .box { border: 1px solid #e7c472; background: rgba(255,255,255,0.75); border-radius: 18px; padding: 12px; }
+    .row { display: flex; gap: 8px; margin-top: 14px; }
+    input[type="text"] {
+      flex: 1; height: 44px; border-radius: 12px; padding: 0 10px;
+      border: 1px solid #e7c472; background: rgba(255,255,255,0.92); font-size: 16px;
+    }
+    .unlock {
+      height: 44px; border-radius: 12px; padding: 0 14px; font-weight: 800;
+      background: var(--mint); color: #064e3b; border: 1px solid var(--mint2);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.15); cursor: pointer;
+    }
+    .hintbtn { border-radius: 10px; padding: 8px 10px; background: #fde68a; color: var(--brown); font-weight: 700; border: 1px solid #f59e0b; cursor: pointer; }
+    .small { font-size: 11px; color: rgba(120,53,15,0.7); text-align: center; margin-top: 8px; }
+    .err { margin-top: 6px; color: #dc2626; font-weight: 700; font-size: 14px; }
+    .banner { margin-top: 10px; font-size: 28px; text-align: center; line-height: 1; }
+    .footer { margin-top: 12px; font-size: 10px; color: rgba(6,78,59,0.6); text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="wrap">
+      <div id="screen"></div>
+      <div class="footer">Made for iPhone — Add to Home Screen for full-screen.</div>
+    </div>
+  </div>
+
+  <script>
+    // ----- Data (your clues) -----
+    const CLUES = [
+      { id: 1, title: 'Clue #1 — X Marks the Spot!', text: 'Go bellow the stairs and look for more. Behind a door, shout HOORAY! and snore.', hint: 'Stairs → door → shout hooray!', answer: 'Sports' },
+      { id: 2, title: 'Clue #2 — Secret Compass',     text: 'The clue is where water flows. Go upstairs and let it show.',                  hint: 'Upstairs water place.',      answer: 'Agua'   },
+      { id: 3, title: 'Clue #3 — Captain’s Riddle',   text: 'Jump like a bunny, JUMP JUMP JUMP. Till you see the nearest bump.',          hint: 'Hop till you spot the bump.', answer: 'Sofa'  },
+      { id: 4, title: 'Clue #4 — The Guarded Gate',   text: 'Go where we sleep, in the bookshelf, the clue is next to Roald Dahl and  the elf.', hint: 'Bookshelf near the bed.', answer: 'Snowy' },
+      { id: 5, title: 'Clue #5 — Treasure Awaits!',   text: "Quietly go down and look right, the LAST CLUE it's bellow the mirror's sight.", hint: 'Look below the mirror.',   answer: 'Popcorn' },
+    ];
+
+    // Master password for quick skip (case-insensitive)
+    const MASTER_PASS = '1804';
+
+    // Optional: override answers via URL like ?a1=Sports&a2=Agua...
+    const params = new URLSearchParams(location.search);
+    CLUES.forEach((c, i) => {
+      const v = params.get('a' + (i + 1));
+      if (v) c.answer = v;
+    });
+
+    let step = 0; // 0=intro, 1..5 clues, 6=success
+    let showHint = false;
+    const screen = document.getElementById('screen');
+
+    const sanitize = s => (s || '').toString().trim().toLowerCase().replace(/\s+/g, '');
+
+    function render() {
+      if (step === 0) {
+        screen.innerHTML = `
+          <div class="card">
+            <div style="text-align:center;color:#7c4a10;font-weight:700">✨ Sleepover Edition ✨</div>
+            <h1>The Great Pillow Fort Treasure Hunt</h1>
+            <p class="center">Solve 5 clues to unlock the treasure!</p>
+            <div style="display:flex;justify-content:center;margin-top:14px">
+              <button class="btn" id="start">🗡️ Start the Hunt</button>
+            </div>
+            <div class="small">Answers aren’t case-sensitive. (Master code: 1804)</div>
+          </div>
+        `;
+        document.getElementById('start').onclick = () => { step = 1; showHint = false; render(); };
+        return;
+      }
+
+      if (step >= 1 && step <= CLUES.length) {
+        const total = CLUES.length;
+        const c = CLUES[step - 1];
+        screen.innerHTML = `
+          <div class="card">
+            <div class="topbar">
+              <span>Step ${step} of ${total}</span>
+              <span>🗺️ Treasure Trail</span>
+            </div>
+            <div class="box">
+              <h2>${c.title}</h2>
+              <div style="color:rgba(6,78,59,0.9)">${c.text}</div>
+
+              <div class="row">
+                <input type="text" id="code" placeholder="Type passcode…" />
+                <button class="unlock" id="unlock">🔑 Unlock</button>
+              </div>
+              <div id="err" class="err" style="display:none"></div>
+
+              <div style="display:flex;justify-content:space-between;margin-top:10px">
+                <button class="hintbtn" id="hintBtn">${showHint ? 'Hide hint' : 'Need a hint?'}</button>
+                <div class="small">Answers aren’t case-sensitive</div>
+              </div>
+
+              ${showHint ? `<div style="margin-top:10px;padding:10px;border-radius:12px;background:#fff7ed;border:1px solid #fcd34d;color:#7c4a10">💡 <b>Hint:</b> ${c.hint}</div>` : ''}
+            </div>
+          </div>
+        `;
+        document.getElementById('hintBtn').onclick = () => { showHint = !showHint; render(); };
+
+        const input = document.getElementById('code');
+        const err = document.getElementById('err');
+        const check = () => {
+          const expected = sanitize(CLUES[step - 1].answer);
+          const given = sanitize(input.value);
+          const master = sanitize(MASTER_PASS);
+          if (!given) { err.textContent = 'Type your secret word or number ✨'; err.style.display = 'block'; return; }
+          if (given === expected || given === master) {
+            err.style.display = 'none';
+            step = (step < CLUES.length) ? step + 1 : CLUES.length + 1;
+            showHint = false;
+            render();
+          } else {
+            err.textContent = 'Hmm… that doesn’t unlock the chest. Try again!';
+            err.style.display = 'block';
+          }
+        };
+        document.getElementById('unlock').onclick = check;
+        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') check(); });
+        input.focus();
+        return;
+      }
+
+      // Success
+      screen.innerHTML = `
+        <div class="card" style="text-align:center;padding:20px">
+          <div style="color:#7c4a10;font-weight:700">Legendary Explorers</div>
+          <h1 style="font-size:30px">You found the TREASURE!</h1>
+          <div style="margin-top:6px;color:rgba(6,78,59,0.85)">Popcorn party & fireworks! 🍿🎆</div>
+          <div class="banner">🎆 🍿 🎉 🍿 🎆</div>
+          <div style="margin-top:14px">
+            <button class="btn" id="again">🔁 Play Again</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('again').onclick = () => { step = 0; showHint = false; render(); };
+    }
+
+    render();
+  </script>
+</body>
+</html>

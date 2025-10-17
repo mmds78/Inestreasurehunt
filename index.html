@@ -23,7 +23,7 @@
       background:
         radial-gradient(ellipse at top left, var(--paper1), var(--paper2)),
         url(./treasure-map.jpg) center / cover no-repeat;
-      /* If you didn't upload treasure-map.jpg yet, you'll just see the parchment tint. */
+      /* If treasure-map.jpg is not uploaded yet, you’ll just see the parchment tint. */
       background-blend-mode: multiply;
     }
     .app {
@@ -40,6 +40,11 @@
       background: rgba(255,249,230,0.95);
       border: 2px solid #e7c472;
       box-shadow: 0 10px 25px rgba(0,0,0,0.12);
+      animation: slideIn 300ms ease-out;
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
     }
     h1 { font-size: 28px; font-weight: 900; text-align: center; color: var(--ink1); line-height: 1.1; margin: 8px 0 0; }
     h2 { font-size: 20px; font-weight: 900; color: #064e3b; margin: 4px 0 6px; }
@@ -66,6 +71,26 @@
     .err { margin-top: 6px; color: #dc2626; font-weight: 700; font-size: 14px; }
     .banner { margin-top: 10px; font-size: 28px; text-align: center; line-height: 1; }
     .footer { margin-top: 12px; font-size: 10px; color: rgba(6,78,59,0.6); text-align: center; }
+
+    /* Fireworks blast overlay */
+    .blast {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      pointer-events: none; z-index: 9999;
+    }
+    .puff {
+      font-size: 64px;
+      animation: pop 600ms ease-out, fadeOut 700ms ease-out;
+    }
+    @keyframes pop {
+      0%   { transform: scale(0.6) rotate(-8deg); filter: saturate(1.2); }
+      60%  { transform: scale(1.12) rotate(4deg); }
+      100% { transform: scale(1) rotate(0); }
+    }
+    @keyframes fadeOut {
+      0% { opacity: 0; }
+      15% { opacity: 1; }
+      100% { opacity: 0; }
+    }
   </style>
 </head>
 <body>
@@ -86,7 +111,7 @@
       { id: 5, title: 'Clue #5 — Treasure Awaits!',   text: "Quietly go down and look right, the LAST CLUE it's bellow the mirror's sight.", hint: 'Look below the mirror.',   answer: 'Popcorn' },
     ];
 
-    // Master password for quick skip (case-insensitive)
+    // Hidden master password for quick skip (case-insensitive). Not shown in UI.
     const MASTER_PASS = '1804';
 
     // Optional: override answers via URL like ?a1=Sports&a2=Agua...
@@ -102,6 +127,16 @@
 
     const sanitize = s => (s || '').toString().trim().toLowerCase().replace(/\s+/g, '');
 
+    function showBlast() {
+      const overlay = document.createElement('div');
+      overlay.className = 'blast';
+      overlay.innerHTML = `
+        <div class="puff">🎆</div>
+      `;
+      document.body.appendChild(overlay);
+      setTimeout(() => overlay.remove(), 720);
+    }
+
     function render() {
       if (step === 0) {
         screen.innerHTML = `
@@ -112,7 +147,7 @@
             <div style="display:flex;justify-content:center;margin-top:14px">
               <button class="btn" id="start">🗡️ Start the Hunt</button>
             </div>
-            <div class="small">Answers aren’t case-sensitive. (Master code: 1804)</div>
+            <div class="small">Answers aren’t case-sensitive.</div>
           </div>
         `;
         document.getElementById('start').onclick = () => { step = 1; showHint = false; render(); };
@@ -151,6 +186,7 @@
 
         const input = document.getElementById('code');
         const err = document.getElementById('err');
+
         const check = () => {
           const expected = sanitize(CLUES[step - 1].answer);
           const given = sanitize(input.value);
@@ -158,14 +194,18 @@
           if (!given) { err.textContent = 'Type your secret word or number ✨'; err.style.display = 'block'; return; }
           if (given === expected || given === master) {
             err.style.display = 'none';
-            step = (step < CLUES.length) ? step + 1 : CLUES.length + 1;
-            showHint = false;
-            render();
+            showBlast();               // fireworks pop
+            setTimeout(() => {         // small delay to enjoy the pop, then advance
+              step = (step < CLUES.length) ? step + 1 : CLUES.length + 1;
+              showHint = false;
+              render();
+            }, 420);
           } else {
             err.textContent = 'Hmm… that doesn’t unlock the chest. Try again!';
             err.style.display = 'block';
           }
         };
+
         document.getElementById('unlock').onclick = check;
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') check(); });
         input.focus();
@@ -185,6 +225,8 @@
         </div>
       `;
       document.getElementById('again').onclick = () => { step = 0; showHint = false; render(); };
+      // celebratory blast on arrival
+      setTimeout(showBlast, 50);
     }
 
     render();
